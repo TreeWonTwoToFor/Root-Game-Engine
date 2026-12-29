@@ -79,11 +79,13 @@ def get_model(file_name):
                 uv_index = face[poly_vertices[k]][1]-1
                 uv_points.append(uv_list[uv_index])
             normal = vertex_normal_list[face[0][2]-1]
+            # construct the new tri
             polygon = []
             polygon.append(face_points)
             polygon.append(normal)
             polygon.append(uv_points)
             model.append(polygon)
+            # get the next set of verticies for the next tri
             poly_vertices.pop(1)
             poly_vertices.append(poly_vertices[-1]+1)
     # format: points, normal vector, uv_points

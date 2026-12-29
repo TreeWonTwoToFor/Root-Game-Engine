@@ -7,17 +7,17 @@ resolution = (800, 600)
 debug = True
 # normal, render, testing
 mode = "normal"
-scene_name = "barrel.rsc"
+scene_name = "tri_test.rsc"
 frame_count = 1000
 mouse_control = False
 mouse_sensitivity = 0.5
 
 # Drawing settings
-culling_coloring = False
+homemade_rasterizer = False
+culling_coloring = True
 frustum_culling = True
 back_culling = True
-lighting = True
-homemade_rasterizer = True
+lighting = False
 
 def get_settings():
     return [FPS, resolution, debug, mode, scene_name, frame_count, mouse_control, mouse_sensitivity, 

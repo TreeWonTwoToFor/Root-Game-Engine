@@ -10,12 +10,6 @@ from Engine import Rasterizer
 frustum_planes = None
 camera_pos = None
 
-culling_coloring = False
-frustum_culling = True
-back_culling = True
-lighting = True
-homemade_rasterizer = False
-
 # 'main' funtion of draw
 def draw_frame_poly(screen, depth_buffer, camera, obj_list, light_list, debug, clock):
     global camera_pos, frustum_planes
@@ -158,85 +152,98 @@ def rasterize(poly, camera, screen, screen_buffer, screen_size, depth_buffer, ob
         screen_pos = projected_point[0]
         depth = projected_point[1]
         perspective_poly.append([int(screen_pos[0]), int(screen_pos[1]), depth] + uv_values[i])
-    poly_points = [pt[:2] for pt in perspective_poly]
-    short_triangle = False
-    for point in poly_points:
-        x = point[0]
-        y = point[1]
-        if x < 0 or y < 0 or x > screen_size[0] or y > screen_size[1]:
-            short_triangle = True
-    clipped_points = copy.deepcopy(poly_points)
-    # are there/how many vertices are outside of the screen?
-    if not is_local:
-        clipped_points = triangle_clipping(clipped_points, screen_size)
-    poly_a, poly_b = None, None
-    match len(clipped_points):
-        case 0:
-            # no work to do, just use poly_points
-            pass
-        case 3:
-            # we have a perfectly new triangle, so just use those vertices with new uv values
-            poly_points = clipped_points
-            pass
-        case 4:
-            # use a fan algorithm to make two triangles
-            poly_a = clipped_points[0:3]
-            poly_b = clipped_points[1:4]
-            pass
     if homemade_rasterizer:
+        # the current rasterizer doesn't have the proper uv information to be
+        #     able to use triangle clipping. so, it's currently ignored
         Rasterizer.draw_polygon(
             screen_buffer, screen_size, depth_buffer, 
             perspective_poly, texture, light_value
         )
     else:
+        poly_points = [pt[:2] for pt in perspective_poly]
+        # 'short' triangle simply means that the clipped triangle is a new perfect triangle
+        short_triangle = False
+        for point in poly_points:
+            x = point[0]
+            y = point[1]
+            if x < 0 or y < 0 or x > screen_size[0] or y > screen_size[1]:
+                short_triangle = True
+        clipped_points = copy.deepcopy(poly_points)
+        # are there/how many vertices are outside of the screen?
+        if not is_local:
+            clipped_points = triangle_clipping(clipped_points, screen_size)
+        poly_list = []
+        match len(clipped_points):
+            case 0:
+                # no work to do, just use poly_points
+                pass
+            case 3:
+                # we have a perfectly new triangle, so just use those vertices with new uv values
+                poly_points = clipped_points
+            case 4:
+                # use a fan algorithm to make new triangles
+                for i in range(len(clipped_points)-2):
+                    poly_list.append([clipped_points[0], clipped_points[i+1], clipped_points[i+2]])
+                #poly_list.append(clipped_points[0:3])
+                #poly_list.append(clipped_points[1:4])
+        # picking color
         base_color = [255, 255, 255]
         if culling_coloring:
             short_triangle_color = [0, 255, 0]
-            base_color_a = [255, 0, 0]
-            base_color_b = [0, 0, 255]
+            color_list = [(255,0,0), (0,0,255), (255,255,0), (0,255,255), (255,0,255)]
         else:
             short_triangle_color = base_color
-            base_color_a = base_color
-            base_color_b = base_color
-        if poly_a is None:
+            color_list = [base_color]*5
+        # drawing the polygon
+        if len(poly_list) == 0:
             if short_triangle:
                 base_color = short_triangle_color
             lit_color = [x * light_value for x in base_color]
             pygame.draw.polygon(screen, lit_color, poly_points)
         else:
-            lit_color_a = [x * light_value for x in base_color_a]
-            lit_color_b = [x * light_value for x in base_color_b]
-            pygame.draw.polygon(screen, lit_color_a, poly_a)
-            pygame.draw.polygon(screen, lit_color_b, poly_b)
+            for i in range(len(poly_list)):
+                lit_color = [x * light_value for x in color_list[i]]
+                pygame.draw.polygon(screen, lit_color, poly_list[i])
             
 def triangle_clipping(poly_points, screen_size):
     clipped_vertices = []
     for i in range(len(poly_points)):
         pt = poly_points[i]
         x, y = pt[0], pt[1]
-        left_cond = x < 0
-        right_cond = x > screen_size[0]
-        above_cond = y < 0
-        below_cond = y > screen_size[1]
-        bool_list = [left_cond, right_cond, above_cond, below_cond]
+        left_cond = x <= 0
+        right_cond = x >= screen_size[0]
+        above_cond = y <= 0
+        below_cond = y >= screen_size[1]
+        bool_list = numpy.array([left_cond, right_cond, above_cond, below_cond])
         clipped_vertices.append(bool_list)
+    clipped_new_poly_verticies = []
+
+    # occasionally, it's necessary to do some extra work if
+    #   two lines clip the screen, and one is completely out.
+    # This happens becuase when the two lines don't clip the 
+    #   same part of the screen, it needs more points
+    #   to properly make all the tris to cover the same section
+    #   that the old triangle covered
+    clip_case_list = [0,0,0]
+
     new_poly = []
     for i in range(len(clipped_vertices)):
         first_index = i
         second_index = i+1
         if second_index == len(clipped_vertices):
             second_index = 0
-        first_clip = numpy.array(clipped_vertices[first_index])
-        second_clip = numpy.array(clipped_vertices[second_index])
-        and_clip = first_clip & second_clip
-        if not first_clip.any() and not second_clip.any():
+        first_clip = clipped_vertices[first_index]
+        second_clip = clipped_vertices[second_index]
+        if not (first_clip | second_clip).any():
             # trivial accept, so just return that point
-            continue
-        elif and_clip.any():
+            clip_case_list[0] += 1
+        elif (first_clip & second_clip).any():
             # we know that this full line segment it outside of the screen, so we should reject it.
-            continue
+            clip_case_list[1] += 1
         else:
             # the line crosses the screen somewhere
+            clip_case_list[2] += 1
+
             first_pt = poly_points[first_index]
             second_pt = poly_points[second_index]
             x1, y1 = first_pt[0], first_pt[1]
@@ -250,6 +257,8 @@ def triangle_clipping(poly_points, screen_size):
                 clip = second_clip
                 x, y = x2, y2
 
+            # FIXME: this is bad, because it presumes that a line will always clip the left/right
+            #       side of the screen first.
             if clip[0]: # left
                 if x1 == x2: continue
                 t = (0 - x1)/(x2-x1) # 0 as in left x value
@@ -271,12 +280,87 @@ def triangle_clipping(poly_points, screen_size):
                 x = x1 + t * (x2 - x1)
                 y = screen_size[1]
 
+            # ordering matters in order to keep proper winding
             if clip is first_clip:
                 new_poly.append((x,y))
+                clipped_new_poly_verticies.append(first_clip)
                 if (x2, y2) not in new_poly:
                     new_poly.append((x2,y2))
+                    clipped_new_poly_verticies.append(second_clip)
             else:
-                new_poly.append((x,y))
                 if (x1, y1) not in new_poly:
                     new_poly.append((x1,y1))
+                    clipped_new_poly_verticies.append(first_clip)
+                new_poly.append((x,y))
+                clipped_new_poly_verticies.append(second_clip)
+
+    # if we have one OoB line, and two clipped lines, then we need to find new points
+    if clip_case_list == [0,1,2]:
+        # left, right, top, bottom
+        cv = clipped_new_poly_verticies
+        clip_list = [cv[i] & cv[(i+1)%len(cv)] for i in range(len(cv))]
+        # if we have any matching clips, then it's an already handled case
+        good_case = False
+        for i in range(len(cv)):
+            clip_a = cv[i]
+            clip_b = cv[(i+1)%len(clip_list)]
+            # FIXME - detecting a 'normal' case, where we can just make one new triangle,
+            #       is very difficult for some reason ig
+            # the array equal thing is bad, because this case can occur w/ (F T T F) and (F T F F)
+            if clip_a.any() and clip_b.any() and numpy.array_equal(clip_a, clip_b):
+                good_case = True
+        if good_case:
+            # no work necessary
+            pass
+        else:
+            screen_clips = [clip for clip in cv if clip.any()]
+            clipped_edges = screen_clips[0] | screen_clips[1]
+            if (clipped_edges[0] and clipped_edges[1]) or (clipped_edges[2] and clipped_edges[3]):
+                # we have the two screen corner case
+                if clipped_edges[0] and clipped_edges[1]:
+                    # left and right
+                    if clipped_edges[2]: # top
+                        S1, S2 = (0, 0), (screen_size[0], 0)
+                    elif clipped_edges[3]: # bottom - should be a tuatology
+                        S1, S2 = (0, screen_size[1]), (screen_size[0], screen_size[1])
+                elif clipped_edges[2] and clipped_edges[3]:
+                    # top and bottom
+                    if clipped_edges[0]: # left
+                        S1, S2 = (0, 0), (0, screen_size[1])
+                    elif clipped_edges[1]:
+                        S1, S2 = (screen_size[0], 0), (screen_size[1], screen_size[1])
+                print('\n', new_poly)
+                # insert S# into the polygon
+                s_index = 0
+                for i in range(3):
+                    if clip_list[i].any():
+                        s_index = i+1
+                new_poly.insert(s_index, S1)
+                new_poly.insert(s_index+1, S2)
+                print(cv, '\n ', clip_list, '\n ', clipped_edges, '\n ', new_poly)
+            else:
+                # one screen conrer case
+                if clipped_edges[0] and clipped_edges[2]:
+                    # top left
+                    S = (0,0)
+                elif clipped_edges[0] and clipped_edges[3]:
+                    # bottom left
+                    S = (0,screen_size[1])
+                elif clipped_edges[1] and clipped_edges[2]:
+                    # top right
+                    S = (screen_size[0],0)
+                elif clipped_edges[1] and clipped_edges[3]:
+                    # bottom right
+                    S = screen_size
+                # insert S into the polygon
+                s_index = 0
+                for i in range(3):
+                    #try:
+                    if clip_list[i].any():
+                        s_index = i+1
+                    #except IndexError:
+                    #    print(poly_points, new_poly)
+                    #    raise ValueError
+                new_poly.insert(s_index, S)
+
     return new_poly

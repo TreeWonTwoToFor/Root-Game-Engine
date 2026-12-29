@@ -59,15 +59,7 @@ def player_movement_update(camera, using_mouse, mouse_sensitivity, object_list, 
         mouse_x, mouse_y = pygame.mouse.get_rel()
         camera.angle[0] += mouse_sensitivity*(mouse_y/500)
         camera.angle[1] += mouse_sensitivity*(mouse_x/500)
-        # ensures that the camera is within vertical bounds
-        # NOTE: it wraps around the value 360 for the yaw,
-        #       which means that there's two angles that rerpesents any camera direction
-        nintey_degrees = math.pi/2
-        three_sixty_degrees = 2 * math.pi
-        if camera.angle[0] < -nintey_degrees: camera.angle[0] = -nintey_degrees
-        if camera.angle[0] > nintey_degrees: camera.angle[0] = nintey_degrees
-        if camera.angle[1] > three_sixty_degrees: camera.angle[1] = camera.angle[1]%three_sixty_degrees
-        if camera.angle[1] < -three_sixty_degrees: camera.angle[1] = camera.angle[1]%three_sixty_degrees
+    camera.fix_angles()
 
 def object_collision(camera, object_list):
     # FIXME: the collision checking doesn't work well. double check interset_list.append values

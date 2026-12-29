@@ -1,3 +1,5 @@
+pygame canvas handling for textures
+
 Optimizations:
     occlusion culling
     triangle clipping
@@ -14,10 +16,10 @@ Game engine-y stuff
         parent objects
         assignable attributes
     player ray tracing
+        Möller–Trumbore intersection algorithm seems like a good option
 
 Stuff for game jam:
 1. collisions
     should probably study up on how they work in other engines before giving it a shot
 2. localized 3d object space (like phasmophobia hands in front of you) - kinda working
     this is a great idea, but for the GameJam, I think it should just be a ui element instead
-3. ui layer for title screen and pause menu - DONE
