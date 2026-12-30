@@ -37,6 +37,10 @@ def game_logic(object_list):
     if object_collision(object_list):
         print('you died')
 
+def ui_logic(ui_layer, is_paused):
+    # nothing to show
+    pass
+
 def object_collision(object_list):
     player = object_list[0].collision_values
     intersect_list = []
@@ -54,4 +58,3 @@ def object_collision(object_list):
     for intersect in intersect_list:
         if intersect: return True
     return False
-    

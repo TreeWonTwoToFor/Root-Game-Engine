@@ -53,6 +53,10 @@ def player_movement(screen, event):
 def player_movement_update(camera, using_mouse, mouse_sensitivity, object_list, dt):
     return 0
 
+def ui_logic(ui_layer, is_paused):
+    # nothing to show
+    pass
+
 # j = U, f = U'
 # s = D, l = D'
 # i = R, k = R'
