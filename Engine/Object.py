@@ -6,14 +6,25 @@ from Engine import Rasterizer
 
 class Object:
     def __init__(self, model, texture):
-        self.model = remove_reference(model)
+        self.model = remove_reference(model) # NOTE: This model is supposed to be centered around the origin.
+        self.transformed_model = None
+        self.transform = {
+            "position": [0,0,0],
+            "rotation": [1,0,0,0], # x, y, z, theta
+            "scale":    [1,1,1]
+        }
         self.is_local = False
         if texture != None:
             self.texture = Rasterizer.load_texture(texture)
         self.update(True)
-        self.move_to_origin()
 
     def update(self, change_cp):
+        # model transform
+        self.transformed_model = remove_reference(self.model)
+        self.scale_helper()
+        self.rotate_helper()
+        self.translate_helper()
+        # bounding box
         aabb = get_bounding_box(self)
         if change_cp:
             avg_x = (aabb[1][0] + aabb[1][3]) / 2
@@ -22,24 +33,38 @@ class Object:
             self.center_point = (avg_x, avg_y, avg_z)
         self.collision_box = aabb[0]
         self.collision_values = aabb[1]
-        
-    def translate(self, xyz):
-        for poly in self.model:
-            for point in poly[0]:
-                for i in range(3):
-                    point[i] = point[i] + xyz[i]
+
+    def translate(self, translation_vector):
+        for i in range(3):
+            self.transform["position"][i] += translation_vector[i]
         self.update(True)
-    
-    def scale(self, xyz):
-        for poly in self.model:
-            for point in poly[0]:
-                for i in range(3):
-                    point[i] = (point[i] - self.center_point[i]
-                      ) * xyz[i] + self.center_point[i]
+
+    def scale(self, scale_vector):
+        for i in range(3):
+            self.transform["scale"][i] += scale_vector[i]
         self.update(False)
 
-    def rotate(self, xyz, angle):
-        axis = numpy.array(xyz, dtype=float)
+    def rotate(self, rotation_vector, angle):
+        for i in range(3):
+            self.transform["rotation"][i] += rotation_vector[i]
+        self.transform["rotation"][-1] += angle
+        self.update(False)
+
+    def translate_helper(self):
+        for poly in self.transformed_model:
+            for point in poly[0]:
+                for i in range(3):
+                    point[i] = point[i] + self.transform["position"][i]
+    
+    def scale_helper(self):
+        for poly in self.transformed_model:
+            for point in poly[0]:
+                for i in range(3):
+                    point[i] = point[i] * self.transform["scale"][i]
+
+    def rotate_helper(self):
+        axis  = numpy.array(self.transform["rotation"][:3], dtype=float)
+        angle = numpy.linalg.norm(self.transform["rotation"][-1])
         axis /= numpy.linalg.norm(axis)
         c = numpy.cos(angle / 2.0)
         s = numpy.sin(angle / 2.0)
@@ -50,34 +75,26 @@ class Object:
             [2*(x*y + z*c),     1 - 2*(x*x + z*z), 2*(y*z - x*c)],
             [2*(x*z - y*c),     2*(y*z + x*c),     1 - 2*(x*x + y*y)]
         ])
-        all_points = numpy.array(
-            [point for poly in self.model for point in poly[0]], dtype=float)
-        all_normals= numpy.array(
-            [poly[1] for poly in self.model], dtype=float)
-        # translate to origin before rotation
-        centered_points = all_points - self.center_point
-        rotated_points = centered_points @ R.T + self.center_point
+        all_points = numpy.array([point for poly in self.transformed_model for point in poly[0]], dtype=float)
+        all_normals= numpy.array([poly[1] for poly in self.transformed_model], dtype=float)
+        # rotate!
+        rotated_points = all_points @ R.T
         rotated_normals = all_normals @ R.T
         # put all the rotated points back into the model structure
-        idx_v = 0 # vertex
-        idx_n = 0 # normal
-        for poly in self.model:
+        idx_vertex = 0
+        idx_normal = 0 
+        for poly in self.transformed_model:
             n = len(poly[0])
-            poly[0][:] = rotated_points[idx_v:idx_v+n].tolist()
-            poly[1] = rotated_normals[idx_n].tolist()
-            idx_v += n
-            idx_n += 1
-        self.update(True)
+            poly[0][:] = rotated_points[idx_vertex:idx_vertex+n].tolist()
+            poly[1] = rotated_normals[idx_normal].tolist()
+            idx_vertex += n
+            idx_normal += 1
 
     def orbit(self, xyz, angle, oxyz=[0,0,0]):
         self.center_point = oxyz # makes the object rotate around the new origin, aka orbit
         self.rotate(xyz, angle)
         # unseen step is that the center point is put back into the object
         self.rotate(xyz, -angle) # undoes the rotation on the object.
-
-    def move_to_origin(self):
-        cp = self.center_point
-        self.translate([-cp[0], -cp[1], -cp[2]])
 
     def load_texture(self, texture):
         self.texture = Rasterizer.load_texture(texture)

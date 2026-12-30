@@ -41,7 +41,7 @@ def draw_polygons(screen, depth_buffer, camera, obj_list, light_list):
     if not homemade_rasterizer:
         poly_list = []
         for obj in culled_obj_list:
-            poly_list = poly_list + obj.model
+            poly_list = poly_list + obj.transformed_model
         poly_list = sort_polygons(camera, poly_list, False)
         for poly in poly_list:
             direction_vector = [
@@ -65,7 +65,7 @@ def draw_polygons(screen, depth_buffer, camera, obj_list, light_list):
             )
     else:
         for obj in culled_obj_list:
-            poly_list = obj.model
+            poly_list = obj.transformed_model
             if not homemade_rasterizer:
                 # Painter's Algorithm
                 poly_list = sort_polygons(camera, poly_list, obj.is_local)

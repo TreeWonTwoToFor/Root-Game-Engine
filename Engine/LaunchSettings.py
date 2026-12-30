@@ -2,14 +2,14 @@ from Logic import FlappyBird
 from Logic import RubiksCube
 from Logic import StandardMovement
 
-FPS = 60
+FPS = 100
 resolution = (800, 600)
 debug = True
 # normal, render, testing
 mode = "normal"
 scene_name = "barrel.rsc"
 frame_count = 1000
-mouse_control = False
+mouse_control = True
 mouse_sensitivity = 0.5
 
 # Drawing settings
@@ -17,7 +17,7 @@ culling_coloring = False
 frustum_culling = True
 back_culling = True
 lighting = True
-homemade_rasterizer = True
+homemade_rasterizer = False
 
 def get_settings():
     return [FPS, resolution, debug, mode, scene_name, frame_count, mouse_control, mouse_sensitivity, 
