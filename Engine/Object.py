@@ -13,35 +13,40 @@ class Object:
             "rotation": [1,0,0,0], # x, y, z, theta
             "scale":    [1,1,1]
         }
+        self.center_point = [0,0,0]
         self.is_local = False
         if texture != None:
             self.texture = Rasterizer.load_texture(texture)
         self.update(True)
 
     def update(self, change_cp):
-        # model transform
         self.transformed_model = remove_reference(self.model)
+        # fix center point for stuff like orbiting
+        if change_cp: self.update_center_point()
+        # model transform
         self.scale_helper()
         self.rotate_helper()
         self.translate_helper()
         # bounding box
         aabb = get_bounding_box(self)
-        if change_cp:
-            avg_x = (aabb[1][0] + aabb[1][3]) / 2
-            avg_y = (aabb[1][1] + aabb[1][4]) / 2
-            avg_z = (aabb[1][2] + aabb[1][5]) / 2
-            self.center_point = (avg_x, avg_y, avg_z)
         self.collision_box = aabb[0]
         self.collision_values = aabb[1]
+
+    def update_center_point(self):
+        aabb = get_bounding_box(self)
+        avg_x = (aabb[1][0] + aabb[1][3]) / 2
+        avg_y = (aabb[1][1] + aabb[1][4]) / 2
+        avg_z = (aabb[1][2] + aabb[1][5]) / 2
+        self.center_point = (avg_x, avg_y, avg_z)
 
     def translate(self, translation_vector):
         for i in range(3):
             self.transform["position"][i] += translation_vector[i]
         self.update(True)
 
+    # this function has to be global for the sake of keeping the base transform at [1,1,1]
     def scale(self, scale_vector):
-        for i in range(3):
-            self.transform["scale"][i] += scale_vector[i]
+        self.transform["scale"] = scale_vector
         self.update(False)
 
     def rotate(self, rotation_vector, angle):
@@ -62,9 +67,12 @@ class Object:
                 for i in range(3):
                     point[i] = point[i] * self.transform["scale"][i]
 
-    def rotate_helper(self):
-        axis  = numpy.array(self.transform["rotation"][:3], dtype=float)
-        angle = numpy.linalg.norm(self.transform["rotation"][-1])
+    def rotate_helper(self, xyz=None, angle=None):
+        if xyz is None:
+            xyz = self.transform["rotation"][:3]
+        if angle is None:
+            angle = self.transform["rotation"][-1]
+        axis  = numpy.array(xyz, dtype=float)
         axis /= numpy.linalg.norm(axis)
         c = numpy.cos(angle / 2.0)
         s = numpy.sin(angle / 2.0)
@@ -78,7 +86,9 @@ class Object:
         all_points = numpy.array([point for poly in self.transformed_model for point in poly[0]], dtype=float)
         all_normals= numpy.array([poly[1] for poly in self.transformed_model], dtype=float)
         # rotate!
-        rotated_points = all_points @ R.T
+        centered_points = all_points - self.center_point
+        rotated_points = centered_points @ R.T + self.center_point
+        # rotated_points = all_points @ R.T
         rotated_normals = all_normals @ R.T
         # put all the rotated points back into the model structure
         idx_vertex = 0
@@ -92,9 +102,10 @@ class Object:
 
     def orbit(self, xyz, angle, oxyz=[0,0,0]):
         self.center_point = oxyz # makes the object rotate around the new origin, aka orbit
-        self.rotate(xyz, angle)
-        # unseen step is that the center point is put back into the object
-        self.rotate(xyz, -angle) # undoes the rotation on the object.
+        self.rotate_helper(xyz, angle)
+        # repeat from previous
+        self.update_center_point() # undoes the rotation on the object
+        self.rotate_helper(xyz, -angle) 
 
     def load_texture(self, texture):
         self.texture = Rasterizer.load_texture(texture)
@@ -140,7 +151,7 @@ def translate_old(og_model, x, y, z):
     return model
 
 def get_bounding_box(obj):
-    model = obj.model
+    model = obj.transformed_model
     max_x, max_y, max_z = model[0][0][0][0], model[0][0][0][1], model[0][0][0][2]
     low_x, low_y, low_z = model[0][0][0][0], model[0][0][0][1], model[0][0][0][2]
     for poly in model:
