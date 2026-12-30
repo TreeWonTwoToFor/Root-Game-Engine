@@ -63,12 +63,15 @@ match scene_name:
 def iterate():
     global running, dt
 
-    # scene specific code
-    GameFile = LaunchSettings.GameFile
-    game_logic      = GameFile.game_logic
-    game_function   = GameFile.player_movement
-    update_function = GameFile.player_movement_update
-    ui_logic        = GameFile.ui_logic
+    game_file = LaunchSettings.GameFile
+
+    updated_objects = iterate_server(game_file, dt)
+    running, dt = iterate_client(game_file, updated_objects, running, dt)
+
+def iterate_server(GameFile, dt):
+    # NOTE: I want running to be handled server side, but as of RN i'll just skip processing it.
+
+    game_logic = GameFile.game_logic
 
     # object update
     for action in scene_actions:
@@ -79,6 +82,12 @@ def iterate():
             case "orbit": action[1].orbit(action[2], action[3] * dt, action[4])
     object_list = list(object_dict.values())
     game_logic(object_list)
+    return object_list
+
+def iterate_client(GameFile, object_list, running, dt):
+    game_function   = GameFile.player_movement
+    update_function = GameFile.player_movement_update
+    ui_logic        = GameFile.ui_logic
 
     # visual update
     screen.fill(background_color)
@@ -99,7 +108,7 @@ def iterate():
     update_function(game_camera, mouse_control, mouse_sensitivity, object_list, dt)
 
     # delay if necessary
-    dt = round(clock.tick(FPS) * 0.001, 4)
+    return running, round(clock.tick(FPS) * 0.001, 4)
 
 match mode:
     case "normal":

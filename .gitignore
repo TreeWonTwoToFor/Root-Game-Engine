@@ -6,3 +6,7 @@ test_texture.bmp
 # pycache folders
 Engine/__pycache__/
 Logic/__pycache__/
+
+# other
+render/
+server.py
