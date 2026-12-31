@@ -1,13 +1,10 @@
 import json
 import socket
 
-with open("./server_config.json", 'r') as file:
-    contents = json.loads(file.read())
-
 class Client:
-    def __init__(self):
-        self.host = contents["client_host"]
-        self.port = contents["server_host"]
+    def __init__(self, host, port):
+        self.host = host
+        self.port = port
     
         self.client_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)  # IPv4 UDP socket
 

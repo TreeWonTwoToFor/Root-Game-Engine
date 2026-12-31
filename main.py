@@ -21,20 +21,26 @@ from Server import Packet
 
 # pull the general settings
 settings = LaunchSettings.get_settings()
-FPS               = settings[0]
-resolution        = settings[1]
-debug             = settings[2]
-mode              = settings[3]
-scene_name        = settings[4]
-frame_count       = settings[5]
-mouse_control     = settings[6]
-mouse_sensitivity = settings[7]
+mode              = settings["mode"]
+scene_name        = settings["scene_name"]
+TPS               = settings["TPS"]
+resolution        = settings["resolution"]
+mouse_control     = settings["mouse_control"]
+mouse_sensitivity = settings["mouse_sensitivity"]
+frame_count       = settings["frame_count"]
+debug             = settings["debug"]
 
-Draw.culling_coloring    = settings[8]
-Draw.frustum_culling     = settings[9]
-Draw.back_culling        = settings[10]
-Draw.lighting            = settings[11]
-Draw.homemade_rasterizer = settings[12]
+Draw.culling_coloring    = settings["culling_coloring"]
+Draw.frustum_culling     = settings["frustum_culling"]
+Draw.back_culling        = settings["back_culling"]
+Draw.lighting            = settings["lighting"]
+Draw.homemade_rasterizer = settings["homemade_rasterizer"]
+
+server_host = settings["server_host"]
+server_port = settings["server_port"]
+client_host = settings["client_host"]
+client_port = settings["client_port"]
+username    = settings["client_username"]
 
 clock = pygame.time.Clock()
 
@@ -62,10 +68,11 @@ def iterate():
 
     object_items = iterate_server(game_file, dt)
     object_packets = Packet.object_items_to_packets(object_items)
-    running, dt = iterate_client(game_file, object_packets, running, dt)
+    running = iterate_client(game_file, object_packets, running, dt)
+    dt = round(clock.tick(TPS) * 0.001, 4)
 
 def iterate_server(GameFile, dt):
-    # NOTE: I want running to be handled server side, but as of RN i'll just skip processing it.
+    # NOTE: I want to have an isolated server also be able to control running
 
     game_logic = GameFile.game_logic
 
@@ -119,8 +126,7 @@ def iterate_client(GameFile, object_packets, running, dt):
     ui_logic(ui_layer, False)
     pygame.display.update()
 
-    # delay if necessary
-    return running, round(clock.tick(FPS) * 0.001, 4)
+    return running
 
 def initialize_client():
     global screen, ui_layer, depth_buffer
@@ -145,7 +151,7 @@ match mode:
         while running:
             iterate()
     case "server":
-        server = Server.Server()
+        server = Server.Server(server_host, server_port)
         x = threading.Thread(target=server.run, args=())
         x.start()
         running = True
@@ -153,17 +159,18 @@ match mode:
             object_items = iterate_server(LaunchSettings.GameFile, dt)
             object_packets = Packet.object_items_to_packets(object_items)
             server.world_data = str(object_packets)
+            dt = round(clock.tick(TPS) * 0.001, 4)
         server.close()
     case "client":
-        username = "TreeWonTwoToFor" # hello if you're seeing this lol
         initialize_client()
-        client = Client.Client()
+        client = Client.Client(client_host, client_port)
         client.send(bytes(f"{username} - JOIN", "utf-8"))
         running = True
         while running:
             data = client.send(bytes(f"{username} - UPDATE", "utf-8"))
             world_data = client.parse_data(data)
-            running, _ = iterate_client(LaunchSettings.GameFile, world_data, running, dt)
+            running = iterate_client(LaunchSettings.GameFile, world_data, running, dt)
+            dt = round(clock.tick(TPS) * 0.001, 4)
     case "testing":
         with cProfile.Profile() as pr:
             running = True

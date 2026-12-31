@@ -1,14 +1,10 @@
 import time
-import json
 import socket
 
-with open("./server_config.json", 'r') as file:
-    contents = json.loads(file.read())
-
 class Server:
-    def __init__(self):
-        self.host = contents["server_host"]
-        self.port = contents["server_port"]
+    def __init__(self, host, port):
+        self.host = host
+        self.port = port
     
         server_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)  # IPv4 UDP socket
         server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # allow port reuse immediately after server shutdown
