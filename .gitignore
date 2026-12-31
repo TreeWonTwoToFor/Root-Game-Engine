@@ -9,4 +9,4 @@ Logic/__pycache__/
 
 # other
 render/
-server.py
+Server/server.py

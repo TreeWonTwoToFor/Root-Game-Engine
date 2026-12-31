@@ -6,7 +6,10 @@ from Engine import Rasterizer
 
 class Object:
     def __init__(self, model, texture):
-        self.model = remove_reference(model) # NOTE: This model is supposed to be centered around the origin.
+        # NOTE: This model is assumed to be centered around the origin.
+        if type(model) == str:
+            model = get_model_from_fp(model)
+        self.model = remove_reference(model)
         self.transformed_model = None
         self.transform = {
             "position": [0,0,0],
@@ -176,3 +179,6 @@ def get_bounding_box(obj):
     bb_model = translate_old(box_model, cp_full[0], cp_full[1], cp_full[2])
     bb_values = (low_x, low_y,low_z, max_x, max_y, max_z)
     return (bb_model, bb_values)
+
+def get_model_from_fp(model_fp):
+    return Parser.get_model(model_fp)

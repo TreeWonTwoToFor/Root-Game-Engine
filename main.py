@@ -9,8 +9,11 @@ import pstats
 
 # Project files
 from Engine import Draw
+from Engine import Object
 from Engine import SceneManager
 from Engine import LaunchSettings
+
+from Server import Packet
 
 # pull the general settings
 settings = LaunchSettings.get_settings()
@@ -47,26 +50,29 @@ pygame.mouse.set_visible(not mouse_control)
 
 # load in the scene
 scene = SceneManager.load_scene("./Assets/Scenes/" + scene_name)
-game_camera      = scene[0]
-object_dict      = scene[1]
-scene_actions    = scene[2]
-background_color = scene[3]
-light_sources    = scene[4]
+game_camera        = scene[0]
+server_object_dict = scene[1]
+scene_actions      = scene[2]
+background_color   = scene[3]
+light_sources      = scene[4]
 dt = 0.016 # presumes 60 FPS, but gets recalculated every frame
+
+client_object_dict = {}
 
 # one time run operations
 match scene_name:
     case "rubiks_cube.rsc":
         Draw.lighting = False # makes the colors more vibrant
-        LaunchSettings.GameFile.scramble(list(object_dict.values()))
+        LaunchSettings.GameFile.scramble(list(server_object_dict.values()))
 
 def iterate():
     global running, dt
 
     game_file = LaunchSettings.GameFile
 
-    updated_objects = iterate_server(game_file, dt)
-    running, dt = iterate_client(game_file, updated_objects, running, dt)
+    object_items = iterate_server(game_file, dt)
+    object_packets = Packet.object_items_to_packets(object_items)
+    running, dt = iterate_client(game_file, object_packets, running, dt)
 
 def iterate_server(GameFile, dt):
     # NOTE: I want running to be handled server side, but as of RN i'll just skip processing it.
@@ -80,21 +86,29 @@ def iterate_server(GameFile, dt):
             case "scale": action[1].scale([val*dt for val in action[2]])
             case "rotate": action[1].rotate(action[2], action[3] * dt)
             case "orbit": action[1].orbit(action[2], action[3] * dt, action[4])
-    object_list = list(object_dict.values())
+    object_list = list(server_object_dict.values())
     game_logic(object_list)
-    return object_list
+    return server_object_dict.items()
 
-def iterate_client(GameFile, object_list, running, dt):
+def iterate_client(GameFile, object_packets, running, dt):
+    global client_object_dict
+
     game_function   = GameFile.player_movement
     update_function = GameFile.player_movement_update
     ui_logic        = GameFile.ui_logic
 
-    # visual update
-    screen.fill(background_color)
-    depth_buffer = [math.inf] * (screen.get_width() * screen.get_height())
-    Draw.draw_frame_poly(screen, depth_buffer, game_camera, object_list, light_sources, debug, clock)
-    ui_logic(ui_layer, False)
-    pygame.display.update()
+    # reconstruct the objects from the packet information
+    for packet in object_packets:
+        if packet["name"] in client_object_dict:
+            # just update the transform
+            client_object_dict[packet["name"]].transform = packet["transform"]
+        else:
+            # need to create a new object
+            new_obj = Object.Object(packet["model_fp"], packet["texture_fp"])
+            new_obj.transform = packet["transform"]
+            client_object_dict[packet["name"]] = new_obj
+        client_object_dict[packet["name"]].update(True)
+    object_list = list(client_object_dict.values())
 
     # game update
     for event in pygame.event.get():
@@ -106,6 +120,13 @@ def iterate_client(GameFile, object_list, running, dt):
             running = False
     # the player movement needs to be checked every frame, and not just when a key changes.
     update_function(game_camera, mouse_control, mouse_sensitivity, object_list, dt)
+
+    # visual update
+    screen.fill(background_color)
+    depth_buffer = [math.inf] * (screen.get_width() * screen.get_height())
+    Draw.draw_frame_poly(screen, depth_buffer, game_camera, object_list, light_sources, debug, clock)
+    ui_logic(ui_layer, False)
+    pygame.display.update()
 
     # delay if necessary
     return running, round(clock.tick(FPS) * 0.001, 4)

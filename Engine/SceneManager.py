@@ -78,6 +78,8 @@ def load_scene(scene_name):
                             raise ValueError(f"The scene {scene_name} can't read the texture '{texture_path}'")
                         model = Parser.get_model(model_path)
                         this_obj = Object.Object(model, texture_path)
+                        this_obj.model_file_path = model_path
+                        this_obj.texture_file_path = texture_path
                         object_dict[line_tokens[1]] = this_obj
                     case "translate" | "scale":
                         object_name = line_tokens[1]
