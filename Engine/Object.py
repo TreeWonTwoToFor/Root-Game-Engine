@@ -34,6 +34,12 @@ class Object:
         aabb = get_bounding_box(self)
         self.collision_box = aabb[0]
         self.collision_values = aabb[1]
+        # place bounds on the object transform
+        vector = numpy.array(self.transform["rotation"][:3])
+        magnitude = numpy.linalg.norm(vector)
+        unit_vector = vector / magnitude
+        unit_vector = [float(x) for x in unit_vector]
+        self.transform["rotation"] =  list(unit_vector)  + [self.transform["rotation"][-1] % (math.pi*2)]
 
     def update_center_point(self):
         aabb = get_bounding_box(self)

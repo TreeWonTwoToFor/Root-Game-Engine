@@ -13,6 +13,10 @@ from Engine import Object
 from Engine import SceneManager
 from Engine import LaunchSettings
 
+# server files/libraries
+import threading
+from Server import Server
+from Server import Client
 from Server import Packet
 
 # pull the general settings
@@ -32,21 +36,7 @@ Draw.back_culling        = settings[10]
 Draw.lighting            = settings[11]
 Draw.homemade_rasterizer = settings[12]
 
-# title the pygame window
-clean_title = ""
-split_title = scene_name.split('.')[0].split('_')
-for token in split_title:
-    clean_title += token.capitalize() + " "
-clean_title = clean_title.strip()
-pygame.display.set_caption(clean_title)
-
-# initialize some key components
-screen = pygame.display.set_mode(resolution)
-ui_layer = pygame.display.set_mode(resolution, pygame.RLEACCEL)
-depth_buffer = []
 clock = pygame.time.Clock()
-pygame.event.set_grab(mouse_control)
-pygame.mouse.set_visible(not mouse_control)
 
 # load in the scene
 scene = SceneManager.load_scene("./Assets/Scenes/" + scene_name)
@@ -98,16 +88,17 @@ def iterate_client(GameFile, object_packets, running, dt):
     ui_logic        = GameFile.ui_logic
 
     # reconstruct the objects from the packet information
-    for packet in object_packets:
-        if packet["name"] in client_object_dict:
+    for object_name in object_packets.keys():
+        packet = object_packets[object_name]
+        if object_name in client_object_dict:
             # just update the transform
-            client_object_dict[packet["name"]].transform = packet["transform"]
+            client_object_dict[object_name].transform = packet["transform"]
         else:
             # need to create a new object
             new_obj = Object.Object(packet["model_fp"], packet["texture_fp"])
             new_obj.transform = packet["transform"]
-            client_object_dict[packet["name"]] = new_obj
-        client_object_dict[packet["name"]].update(True)
+            client_object_dict[object_name] = new_obj
+        client_object_dict[object_name].update(True)
     object_list = list(client_object_dict.values())
 
     # game update
@@ -131,11 +122,48 @@ def iterate_client(GameFile, object_packets, running, dt):
     # delay if necessary
     return running, round(clock.tick(FPS) * 0.001, 4)
 
+def initialize_client():
+    global screen, ui_layer, depth_buffer
+    screen = pygame.display.set_mode(resolution)
+    ui_layer = pygame.display.set_mode(resolution, pygame.RLEACCEL)
+    depth_buffer = []
+    pygame.event.set_grab(mouse_control)
+    pygame.mouse.set_visible(not mouse_control)
+
+    # title the window
+    clean_title = ""
+    split_title = scene_name.split('.')[0].split('_')
+    for token in split_title:
+        clean_title += token.capitalize() + " "
+    clean_title = clean_title.strip()
+    pygame.display.set_caption(clean_title)
+
 match mode:
     case "normal":
+        initialize_client()
         running = True
         while running:
             iterate()
+    case "server":
+        server = Server.Server()
+        x = threading.Thread(target=server.run, args=())
+        x.start()
+        running = True
+        while running:
+            object_items = iterate_server(LaunchSettings.GameFile, dt)
+            object_packets = Packet.object_items_to_packets(object_items)
+            server.world_data = str(object_packets)
+        server.close()
+    case "client":
+        username = "TreeWonTwoToFor" # hello if you're seeing this lol
+        initialize_client()
+        client = Client.Client()
+        client.send(bytes(f"{username} - JOIN", "utf-8"))
+        running = True
+        while running:
+            data = client.send(bytes(f"{username} - UPDATE", "utf-8"))
+            world_data = client.parse_data(data)
+            running, _ = iterate_client(LaunchSettings.GameFile, world_data, running, dt)
     case "testing":
         with cProfile.Profile() as pr:
             running = True

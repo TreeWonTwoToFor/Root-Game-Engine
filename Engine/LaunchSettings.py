@@ -5,7 +5,7 @@ from Logic import StandardMovement
 FPS = 100
 resolution = (800, 600)
 debug = True
-# normal, render, testing
+# normal, render, testing, server, client
 mode = "normal"
 scene_name = "barrel.rsc"
 frame_count = 1000
